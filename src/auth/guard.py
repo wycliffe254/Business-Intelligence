@@ -120,7 +120,7 @@ def _require_oidc(cfg: AuthConfig) -> AuthSession:
         _clear_session()
         st.title("Access denied")
         st.error(GENERIC_DENIAL)
-        if st.button("Sign out"):
+        if st.button("Sign out", key="auth_sign_out_denied"):
             st.logout()
         st.stop()
 
@@ -133,11 +133,27 @@ def _require_oidc(cfg: AuthConfig) -> AuthSession:
     st.session_state[USER_KEY] = str(claims.get("email", who)).lower()
     with st.sidebar:
         st.caption(f"Signed in as **{who}**")
-        if st.button("Sign out"):
+        if st.button("Sign out", key="auth_sign_out"):
             _oidc_sign_out()
             st.stop()
     return AuthSession(st.session_state[USER_KEY])
 
+def is_authenticated() -> bool:
+    """Side-effect-free check: True only if this session is currently allowed in. Draws NOTHING (no widgets)."""
+    cfg = load_auth_config(_secrets_dict())
+    if cfg.mode == "demo":
+        return True
+    if cfg.mode == "unconfigured":
+        return False
+    now, last = time.time(), st.session_state.get(ACTIVE_KEY)
+    idle_ok = not (last and now - last > cfg.timeout_minutes * 60)
+    if cfg.mode == "oidc":
+        if not _oidc_supported():
+            return False
+        logged_in, claims = _identity()
+        return bool(logged_in and authorize_identity(cfg.access, claims)[0] and idle_ok)
+    user = st.session_state.get(USER_KEY)
+    return bool(user and user in cfg.users and idle_ok)
 
 def require_login() -> AuthSession:
     cfg = load_auth_config(_secrets_dict())
@@ -171,7 +187,7 @@ def require_login() -> AuthSession:
     st.session_state[ACTIVE_KEY] = now
     with st.sidebar:
         st.caption(f"Signed in as **{user}**")
-        if st.button("Sign out"):
+        if st.button("Sign out", key="auth_sign_out"):
             _clear_session()
             st.rerun()
     return AuthSession(user)

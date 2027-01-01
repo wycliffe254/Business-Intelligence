@@ -1,14 +1,16 @@
 """Small Streamlit helpers shared by pages."""
 import pandas as pd
 import streamlit as st
-from src.auth.guard import require_login
+from src.auth.guard import is_authenticated, require_login
 
 STATUS_TEXT = {"available": "Available", "derived": "Available (derived estimate)", "unavailable": "NOT available"}
 
 
 def get_result():
     """Return the pipeline result stored by the main page, or stop with a friendly message."""
-    require_login()   # defence in depth: no data is ever returned to an unauthenticated session
+    if not is_authenticated():   # defence in depth: no data is ever returned to an unauthenticated session
+        require_login()          # only reached if a page forgot its own guard
+        st.stop()
     r = st.session_state.get("pipeline_result")
     if r is None:
         st.warning("No dataset loaded yet. Open the main page (app) and choose a sample dataset or upload a CSV first.")
